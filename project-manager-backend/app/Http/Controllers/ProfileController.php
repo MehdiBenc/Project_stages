@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use App\Models\Profile;
+
+class ProfileController extends Controller
+{
+    
+    public function index(Request $request)
+    {
+        $query = \App\Models\User::where('role_id', 2)
+            ->with(['profile', 'skills']);
+
+        $query->when($request->filled('category'), function ($q) use ($request) {
+            $q->whereHas('skills', function ($skillQuery) use ($request) {
+                $skillQuery->where('category', $request->category);
+            });
+        });
+
+        $freelancers = $query->get();
+
+        return response()->json($freelancers);
+    }
+
+    
+    public function show(Request $request)
+    {
+        $user = $request->user()->load(['profile', 'skills', 'role', 'reviewsReceived.reviewer']);
+        
+        if (!$user->profile) {
+            
+            $user->profile()->create([
+                'user_id' => $user->id
+            ]);
+            $user->load('profile');
+        }
+
+        return response()->json([
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'role' => $user->role,
+            'profile' => $user->profile,
+            'skills' => $user->skills,
+            'reviews_received' => $user->reviewsReceived
+        ]);
+    }
+
+    
+    public function publicShow($id)
+    {
+        $user = \App\Models\User::with(['profile', 'skills', 'role', 'reviewsReceived.reviewer'])->findOrFail($id);
+
+        return response()->json([
+            'id' => $user->id,
+            'name' => $user->name,
+            'role' => $user->role,
+            'profile' => $user->profile,
+            'skills' => $user->skills,
+            'created_at' => $user->created_at,
+            'reviews_received' => $user->reviewsReceived
+        ]);
+    }
+
+    
+    public function update(Request $request)
+    {
+        $validatedData = $request->validate([
+            'name' => 'nullable|string|max:255',
+            'title' => 'nullable|string|max:255',
+            'bio' => 'nullable|string',
+            'location' => 'nullable|string|max:255',
+            'hourly_rate' => 'nullable|numeric|min:0',
+            'profile_picture' => 'nullable|image|max:2048',
+        ]);
+
+        $user = $request->user();
+        
+        
+        if (isset($validatedData['name'])) {
+            $user->update(['name' => $validatedData['name']]);
+            unset($validatedData['name']);
+        }
+
+        if ($request->hasFile('profile_picture')) {
+            $validatedData['profile_picture'] = $request->file('profile_picture')->store('profiles', 'public');
+        }
+
+        $profile = $user->profile()->updateOrCreate(
+            ['user_id' => $user->id],
+            $validatedData
+        );
+
+        return response()->json([
+            'message' => 'Profile updated successfully',
+            'profile' => $profile,
+            'user' => $user->load(['profile', 'role', 'skills'])
+        ]);
+    }
+}

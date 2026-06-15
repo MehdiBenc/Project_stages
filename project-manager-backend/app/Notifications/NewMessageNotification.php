@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Notifications;
+
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+
+class NewMessageNotification extends Notification
+{
+    use Queueable;
+
+    public $message;
+
+    
+    public function __construct($message)
+    {
+        $this->message = $message;
+    }
+
+    
+    public function via(object $notifiable): array
+    {
+        return ['mail'];
+    }
+
+    
+    public function toMail(object $notifiable): MailMessage
+    {
+        return (new MailMessage)
+            ->subject('New Message in Your Conversation')
+            ->line('You have a new message from ' . $this->message->sender->name . ' in project "' . $this->message->conversation->project->title . '".')
+            ->line('Message: ' . substr($this->message->content, 0, 100) . '...')
+            ->action('View Conversation', url('/conversations/' . $this->message->conversation_id))
+            ->line('Thank you for using Jobsy!');
+    }
+
+    
+    public function toArray(object $notifiable): array
+    {
+        return [
+            
+        ];
+    }
+}
